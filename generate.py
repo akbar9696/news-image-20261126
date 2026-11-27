@@ -1,307 +1,269 @@
 #!/usr/bin/env python3
-"""Draw the 26 November 2026 world-news front page (1024x1024 PNG).
+"""Render 'THE WORLD TODAY' — one-page newspaper of 26 Nov 2026 world news.
 
-Six stories, one panel each, drawn from scratch with Pillow primitives:
-flat pictograms on the left, headline + one-sentence caption on the right.
-Deterministic: no randomness, no timestamps, no network. Running this
-script twice writes byte-identical output.
+Fresh build: six verified stories, flat pictograms drawn with Pillow
+primitives only. Deterministic: no randomness, no timestamps, fixed fonts.
+Output: entry.png, 1024x1024, next to this script.
 """
+
 import os
+import sys
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1024, 1024
-PAPER = (246, 241, 227)
-INK = (20, 20, 20)
-NAVY = (20, 39, 61)
-GOLD = (192, 138, 0)
-WHITE = (255, 255, 255)
-RED = (179, 38, 30)
-GREY = (90, 90, 90)
-
+HERE = os.path.dirname(os.path.abspath(__file__))
 FONT_DIR = "/usr/share/fonts/truetype/dejavu"
+
+PAPER = (247, 242, 231)
+INK = (26, 26, 26)
+GREY = (105, 100, 90)
+RED = (180, 35, 24)
+BLUE = (29, 78, 137)
+TEAL = (14, 116, 110)
+NAVY = (30, 58, 95)
+OCHRE = (146, 96, 16)
+PLUM = (110, 45, 90)
+CARD = (255, 253, 247)
+LINE = (26, 26, 26)
+
+W = H = 1024
 
 
 def font(name, size):
     return ImageFont.truetype(os.path.join(FONT_DIR, name), size)
 
 
-SERIF_B = lambda s: font("DejaVuSerif-Bold.ttf", s)
-SANS_B = lambda s: font("DejaVuSans-Bold.ttf", s)
-SANS = lambda s: font("DejaVuSans.ttf", s)
+F_MAST = font("DejaVuSerif-Bold.ttf", 62)
+F_DATE = font("DejaVuSans-Bold.ttf", 19)
+F_TAG = font("DejaVuSans.ttf", 16)
+F_CITY = font("DejaVuSans-Bold.ttf", 19)
+F_HEAD = font("DejaVuSans-Bold.ttf", 24)
+F_CAP = font("DejaVuSans.ttf", 16)
+F_STAT = font("DejaVuSans-Bold.ttf", 30)
+F_FOOT = font("DejaVuSans.ttf", 15)
 
 
-def wrap(draw, text, fnt, max_w):
-    """Greedy word wrap by pixel width; returns list of lines."""
-    words, lines, cur = text.split(), [], ""
-    for word in words:
-        trial = (cur + " " + word).strip()
-        if draw.textlength(trial, font=fnt) <= max_w:
+def wrap(d, text, f, max_w):
+    """Greedy word wrap returning a list of lines that fit max_w."""
+    words = text.split()
+    lines, cur = [], ""
+    for w in words:
+        trial = (cur + " " + w).strip()
+        if d.textlength(trial, font=f) <= max_w:
             cur = trial
         else:
             if cur:
                 lines.append(cur)
-            cur = word
+            cur = w
     if cur:
         lines.append(cur)
     return lines
 
 
-def fit_lines(draw, text, fnt, max_w, max_lines, shrink_to=14):
-    """Shrink the font until the text fits in max_lines; returns (font, lines)."""
-    size = fnt.size
-    while size > shrink_to:
-        lines = wrap(draw, text, fnt, max_w)
-        if len(lines) <= max_lines:
-            return fnt, lines
-        size -= 1
-        fnt = rebuild(fnt, size)
-    return fnt, wrap(draw, text, fnt, max_w)
+def centred(d, cx, y, text, f, fill):
+    d.text((cx - d.textlength(text, font=f) / 2, y), text, font=f, fill=fill)
 
 
-def rebuild(fnt, size):
-    name = os.path.basename(getattr(fnt, "path", "DejaVuSans.ttf"))
-    return font(name, size)
+def flame(d, cx, cy, s, col):
+    """Simple teardrop flame from two ellipses + triangle."""
+    d.ellipse([cx - s * 0.45, cy - s * 0.5, cx + s * 0.45, cy + s * 0.55], fill=col)
+    d.polygon([(cx - s * 0.35, cy), (cx, cy - s * 0.95), (cx + s * 0.35, cy)],
+              fill=col)
+    d.ellipse([cx - s * 0.18, cy - s * 0.05, cx + s * 0.18, cy + s * 0.35],
+              fill=(247, 201, 72))
 
 
-def flame(draw, cx, base_y, scale, orange=(232, 106, 24), yellow=(250, 196, 52)):
-    """Stylised flame: outer orange teardrop, inner yellow teardrop."""
-    s = scale
-    outer = [(cx - 0.55 * s, base_y), (cx - 0.75 * s, base_y - 0.9 * s),
-             (cx - 0.25 * s, base_y - 1.5 * s), (cx, base_y - 2.1 * s),
-             (cx + 0.3 * s, base_y - 1.4 * s), (cx + 0.7 * s, base_y - 0.8 * s),
-             (cx + 0.55 * s, base_y)]
-    draw.polygon(outer, fill=orange)
-    inner = [(cx - 0.3 * s, base_y), (cx - 0.4 * s, base_y - 0.6 * s),
-             (cx - 0.1 * s, base_y - 1.1 * s), (cx + 0.15 * s, base_y - 0.7 * s),
-             (cx + 0.3 * s, base_y)]
-    draw.polygon(inner, fill=yellow)
+def burst(d, cx, cy, r, col):
+    pts = []
+    for i in range(12):
+        ang = i * 30 * 3.14159 / 180
+        rr = r if i % 2 == 0 else r * 0.45
+        pts.append((cx + rr * __import__("math").cos(ang),
+                    cy + rr * __import__("math").sin(ang)))
+    d.polygon(pts, fill=col)
 
 
-def burst(draw, cx, cy, r, colour):
-    """Impact starburst: 8 triangles radiating from a centre."""
-    import math
-    for k in range(8):
-        a = math.pi * k / 4
-        a2 = a + math.pi / 8
-        tip = (cx + r * math.cos(a), cy + r * math.sin(a))
-        p1 = (cx + 0.25 * r * math.cos(a2 - 0.35), cy + 0.25 * r * math.sin(a2 - 0.35))
-        p2 = (cx + 0.25 * r * math.cos(a2 + 0.35), cy + 0.25 * r * math.sin(a2 + 0.35))
-        draw.polygon([tip, p1, p2], fill=colour)
-    draw.ellipse([cx - 0.3 * r, cy - 0.3 * r, cx + 0.3 * r, cy + 0.3 * r], fill=colour)
+def pict_tanker(d, x, y, w, h, accent):
+    # road + tanker truck + flame above the tank
+    d.line([(x, y + h - 18), (x + w, y + h - 18)], fill=INK, width=4)
+    d.rounded_rectangle([x + 18, y + 52, x + w - 70, y + 96], radius=10,
+                        fill=accent)
+    d.rectangle([x + w - 70, y + 62, x + w - 22, y + 96], fill=INK)
+    d.rectangle([x + w - 58, y + 70, x + w - 30, y + 84], fill=PAPER)
+    for wx in (x + 48, x + w - 52):
+        d.ellipse([wx - 11, y + 92, wx + 11, y + 114], fill=INK)
+        d.ellipse([wx - 4, y + 99, wx + 4, y + 107], fill=GREY)
+    flame(d, x + w // 2 - 20, y + 34, 30, (230, 90, 20))
+    d.ellipse([x + w - 96, y + 8, x + w - 66, y + 38], fill=(120, 120, 120))
+    d.ellipse([x + w - 78, y + 18, x + w - 48, y + 48], fill=(150, 150, 150))
 
 
-# ---------------------------------------------------------------- pictograms
-# Each draws inside a (x0, y0, w, h) box. Flat shapes only, no text.
-
-def pic_tanker(draw, x0, y0, w, h):
-    """Fuel tanker truck with flames above the tank (Cairo)."""
-    cx = x0 + w // 2
-    wheel_y = y0 + h - 48  # wheel centres; tank sits on the wheels
-    # smoke puffs
-    for sx, sy, r in ((cx - 34, y0 + 44, 13), (cx - 8, y0 + 30, 16), (cx + 20, y0 + 44, 12)):
-        draw.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(120, 120, 120))
-    flame(draw, cx - 18, y0 + 132, 26)
-    flame(draw, cx + 22, y0 + 132, 20)
-    # tank: capsule body, bottom edge resting just above the wheels
-    draw.rounded_rectangle([x0 + 16, y0 + 142, x0 + 102, y0 + 196], radius=22, fill=(214, 214, 214))
-    draw.rounded_rectangle([x0 + 16, y0 + 142, x0 + 102, y0 + 162], radius=18, fill=(179, 38, 30))
-    # cab, same baseline as the tank
-    draw.rectangle([x0 + 104, y0 + 152, x0 + 130, y0 + 196], fill=(38, 68, 110))
-    draw.rectangle([x0 + 110, y0 + 158, x0 + 124, y0 + 172], fill=(180, 220, 240))
-    # wheels + ground line
-    for wx in (x0 + 40, x0 + 80, x0 + 116):
-        draw.ellipse([wx - 12, wheel_y - 12, wx + 12, wheel_y + 12], fill=(20, 20, 20))
-        draw.ellipse([wx - 5, wheel_y - 5, wx + 5, wheel_y + 5], fill=(150, 150, 150))
-    draw.line([x0 + 8, wheel_y + 14, x0 + w - 8, wheel_y + 14], fill=(20, 20, 20), width=3)
+def pict_mall(d, x, y, w, h, accent):
+    # shopping mall block + diagonal missile + impact burst
+    d.rectangle([x + 30, y + 48, x + w - 30, y + h - 14], fill=accent)
+    d.rectangle([x + 30, y + 48, x + w - 30, y + 66], fill=INK)
+    for r in range(2):
+        for c in range(4):
+            wx = x + 48 + c * 52
+            wy = y + 82 + r * 34
+            d.rectangle([wx, wy, wx + 30, wy + 20], fill=(247, 201, 72))
+    d.line([(x + w - 96, y + 6), (x + w - 30, y + 62)], fill=RED, width=7)
+    d.polygon([(x + w - 96, y + 6), (x + w - 76, y + 2),
+               (x + w - 84, y + 24)], fill=RED)
+    burst(d, x + w - 34, y + 66, 22, (230, 90, 20))
 
 
-def pic_missile(draw, x0, y0, w, h):
-    """Shopping-centre block under a missile streak (Kyiv)."""
-    # building
-    draw.rectangle([x0 + 22, y0 + 108, x0 + 128, y0 + 216], fill=(70, 90, 120))
-    draw.rectangle([x0 + 22, y0 + 108, x0 + 128, y0 + 124], fill=(38, 68, 110))
-    for row in range(3):
-        for col in range(4):
-            wx = x0 + 34 + col * 24
-            wy = y0 + 136 + row * 26
-            draw.rectangle([wx, wy, wx + 14, wy + 16], fill=(250, 196, 52))
-    burst(draw, x0 + 75, y0 + 96, 26, (232, 106, 24))
-    # missile streak from top-right
-    draw.line([x0 + 132, y0 + 18, x0 + 92, y0 + 74], fill=(179, 38, 30), width=7)
-    draw.polygon([(x0 + 132, y0 + 18), (x0 + 118, y0 + 22), (x0 + 124, y0 + 34)], fill=(20, 20, 20))
-    draw.line([x0 + 96, y0 + 66, x0 + 78, y0 + 88], fill=(232, 106, 24), width=4)
-    # falling debris dots
-    for dx, dy in ((x0 + 40, y0 + 66), (x0 + 116, y0 + 60), (x0 + 60, y0 + 40)):
-        draw.ellipse([dx - 3, dy - 3, dx + 3, dy + 3], fill=(90, 90, 90))
+def pict_tariff(d, x, y, w, h, accent):
+    # bar chart climbing + percent sign
+    base = y + h - 20
+    bars = [34, 58, 48, 88]
+    for i, bh in enumerate(bars):
+        bx = x + 34 + i * 52
+        col = accent if i < 3 else RED
+        d.rectangle([bx, base - bh, bx + 34, base], fill=col)
+    d.line([(x + 20, base), (x + w - 16, base)], fill=INK, width=4)
+    d.line([(x + 20, base), (x + 20, y + 10)], fill=INK, width=4)
+    d.text((x + w - 108, y + 6), "20%", font=F_STAT, fill=RED)
 
 
-def pic_tariff(draw, x0, y0, w, h):
-    """Big percent sign over a rising arrow chart (Washington)."""
-    # chart bars
-    base = y0 + h - 46
-    for i, bh in enumerate((44, 66, 92)):
-        bx = x0 + 22 + i * 30
-        draw.rectangle([bx, base - bh, bx + 20, base], fill=(14, 107, 107))
-    # rising arrow
-    draw.line([x0 + 20, base - 96, x0 + 70, base - 128, x0 + 118, base - 150],
-              fill=(179, 38, 30), width=6)
-    draw.polygon([(x0 + 118, base - 150), (x0 + 98, base - 148), (x0 + 114, base - 128)],
-                 fill=(179, 38, 30))
-    # giant percent
-    pct = SANS_B(96)
-    draw.text((x0 + 18, y0 + 8), "%", font=pct, fill=(20, 39, 61))
+def pict_ship(d, x, y, w, h, accent):
+    # supertanker hull on waves + spiked mine + burst
+    d.polygon([(x + 22, y + 66), (x + w - 22, y + 66), (x + w - 48, y + 104),
+               (x + 48, y + 104)], fill=accent)
+    d.rectangle([x + w // 2 - 8, y + 30, x + w // 2 + 8, y + 66], fill=INK)
+    d.rectangle([x + w // 2 - 34, y + 44, x + w // 2 + 34, y + 66], fill=INK)
+    for i in range(3):
+        wy = y + 116 + i * 12
+        d.arc([x + 10 + i * 8, wy - 8, x + 90 + i * 8, wy + 14],
+              start=0, end=180, fill=BLUE, width=4)
+        d.arc([x + w - 110 + i * 8, wy - 8, x + w - 20 + i * 8, wy + 14],
+              start=0, end=180, fill=BLUE, width=4)
+    mx, my = x + 44, y + 30
+    d.ellipse([mx - 13, my - 13, mx + 13, my + 13], fill=INK)
+    for dx, dy in ((0, -18), (0, 18), (-18, 0), (18, 0)):
+        d.line([(mx, my), (mx + dx, my + dy)], fill=INK, width=3)
+    burst(d, x + w - 52, y + 34, 20, (230, 90, 20))
 
 
-def pic_ship(draw, x0, y0, w, h):
-    """Supertanker at sea with a spiked naval mine (Strait of Hormuz)."""
-    sea = y0 + 158
-    draw.rectangle([x0, sea, x0 + w, y0 + h], fill=(36, 84, 130))
-    for wx in range(x0 + 6, x0 + w - 6, 26):
-        draw.arc([wx, sea + 12, wx + 22, sea + 30], 0, 180, fill=(255, 255, 255), width=3)
-    # hull + containers
-    draw.polygon([(x0 + 14, sea - 6), (x0 + 136, sea - 6), (x0 + 124, sea + 26),
-                  (x0 + 26, sea + 26)], fill=(120, 30, 26))
-    for i, col in enumerate(((232, 106, 24), (250, 196, 52), (14, 107, 107))):
-        cx0 = x0 + 30 + i * 32
-        draw.rectangle([cx0, sea - 34, cx0 + 28, sea - 8], fill=col)
-    draw.rectangle([x0 + 108, sea - 52, x0 + 128, sea - 8], fill=(240, 240, 240))
-    # spiked mine, top-right
-    mx, my, mr = x0 + 112, y0 + 52, 20
-    import math
-    for k in range(8):
-        a = math.pi * k / 4
-        x1, y1 = mx + (mr - 4) * math.cos(a), my + (mr - 4) * math.sin(a)
-        x2, y2 = mx + (mr + 12) * math.cos(a), my + (mr + 12) * math.sin(a)
-        draw.line([x1, y1, x2, y2], fill=(20, 20, 20), width=4)
-    draw.ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=(20, 20, 20))
-    draw.ellipse([mx - 7, my - 7, mx + 7, my + 7], fill=(90, 90, 90))
+def pict_rubble(d, x, y, w, h, accent):
+    # damaged building + fallen blocks + warning triangle
+    d.rectangle([x + 34, y + 30, x + w - 90, y + h - 16], fill=accent)
+    d.polygon([(x + 34, y + 30), (x + 84, y + 30), (x + 34, y + 74)], fill=PAPER)
+    for r in range(3):
+        for c in range(3):
+            wx = x + 52 + c * 44
+            wy = y + 84 + r * 26
+            d.rectangle([wx, wy, wx + 26, wy + 14], fill=INK)
+    d.rectangle([x + w - 78, y + 92, x + w - 40, y + h - 16], fill=INK)
+    d.rectangle([x + w - 66, y + 66, x + w - 28, y + 90], fill=INK)
+    d.polygon([(x + w - 52, y + 8), (x + w - 14, y + 62),
+               (x + w - 90, y + 62)], fill=(247, 201, 72))
+    d.text((x + w - 56, y + 30), "!", font=F_STAT, fill=INK)
 
 
-def pic_gaza(draw, x0, y0, w, h):
-    """Two apartment blocks, one broken, dust rising (Gaza)."""
-    # intact block
-    draw.rectangle([x0 + 78, y0 + 96, x0 + 132, y0 + 216], fill=(120, 100, 70))
-    for row in range(4):
-        for col in range(2):
-            wx = x0 + 88 + col * 22
-            wy = y0 + 108 + row * 26
-            draw.rectangle([wx, wy, wx + 12, wy + 14], fill=(250, 220, 140))
-    # broken block: jagged top
-    draw.polygon([(x0 + 18, y0 + 216), (x0 + 18, y0 + 150), (x0 + 34, y0 + 132),
-                  (x0 + 48, y0 + 152), (x0 + 62, y0 + 138), (x0 + 70, y0 + 156),
-                  (x0 + 70, y0 + 216)], fill=(90, 76, 56))
-    for row in range(2):
-        for col in range(2):
-            wx = x0 + 26 + col * 22
-            wy = y0 + 168 + row * 24
-            draw.rectangle([wx, wy, wx + 12, wy + 13], fill=(200, 180, 120))
-    # strike burst on the broken block's roof + dust at its base
-    burst(draw, x0 + 44, y0 + 136, 20, (232, 106, 24))
-    draw.line([x0 + 44, y0 + 136, x0 + 58, y0 + 96], fill=(179, 38, 30), width=4)
-    draw.line([x0 + 58, y0 + 96, x0 + 66, y0 + 78], fill=(232, 106, 24), width=4)
-    for sx, sy, r in ((x0 + 30, y0 + 196, 12), (x0 + 58, y0 + 206, 10), (x0 + 84, y0 + 198, 9)):
-        draw.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(160, 150, 130))
+def pict_parade(d, x, y, w, h, accent):
+    # parade balloon + rain cloud + lightning + power pole
+    d.ellipse([x + 52, y + 8, x + w - 92, y + 78], fill=accent)
+    d.line([(x + 66, y + 78), (x + 58, y + 108)], fill=INK, width=3)
+    d.line([(x + w - 106, y + 78), (x + w - 98, y + 108)], fill=INK, width=3)
+    d.ellipse([x + w - 92, y + 84, x + w - 34, y + 112], fill=GREY)
+    d.ellipse([x + w - 74, y + 72, x + w - 16, y + 100], fill=(150, 150, 150))
+    d.polygon([(x + w - 56, y + 104), (x + w - 40, y + 104),
+               (x + w - 52, y + 122), (x + w - 34, y + 122),
+               (x + w - 58, y + 148)], fill=(247, 201, 72))
+    d.line([(x + 22, y + 96), (x + 22, y + h - 14)], fill=INK, width=5)
+    d.line([(x + 10, y + 96), (x + 34, y + 96)], fill=INK, width=4)
+    d.line([(x + 22, y + 116), (x + 34, y + 116)], fill=INK, width=3)
 
 
-def pic_parade(draw, x0, y0, w, h):
-    """Parade balloon under a storm cloud, rain below (New York)."""
-    # storm cloud
-    for cx, cy, r in ((x0 + 52, y0 + 52, 22), (x0 + 82, y0 + 40, 26), (x0 + 112, y0 + 54, 20)):
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(70, 78, 88))
-    draw.rectangle([x0 + 34, y0 + 52, x0 + 128, y0 + 72], fill=(70, 78, 88))
-    # rain
-    for rx in range(x0 + 34, x0 + 128, 16):
-        draw.line([rx, y0 + 80, rx - 6, y0 + 98], fill=(36, 84, 130), width=4)
-    # balloon: striped ellipse + ropes + basket
-    draw.ellipse([x0 + 30, y0 + 108, x0 + 120, y0 + 182], fill=(179, 38, 30))
-    draw.ellipse([x0 + 52, y0 + 108, x0 + 98, y0 + 182], fill=(255, 255, 255))
-    draw.ellipse([x0 + 66, y0 + 108, x0 + 84, y0 + 182], fill=(20, 39, 61))
-    draw.line([x0 + 52, y0 + 182, x0 + 62, y0 + 206], fill=(20, 20, 20), width=3)
-    draw.line([x0 + 98, y0 + 182, x0 + 88, y0 + 206], fill=(20, 20, 20), width=3)
-    draw.rectangle([x0 + 60, y0 + 206, x0 + 90, y0 + 220], fill=(192, 138, 0))
-
-
-# ---------------------------------------------------------------- stories
-# Six stories, each verified against wire reports of 26 Nov 2026:
-# Cairo tanker blast (31 dead), Kyiv mall strike (7 hurt, 113 drones),
-# US tariffs on 14 economies (China up to 20%), Hormuz mine on a
-# supertanker (2M+ barrels) + 2 Italians killed in Kuwait, Gaza strikes
-# (9 dead), Macy's parade postponed by storm (900k without power).
+PICT = {
+    "tanker": pict_tanker,
+    "mall": pict_mall,
+    "tariff": pict_tariff,
+    "ship": pict_ship,
+    "rubble": pict_rubble,
+    "parade": pict_parade,
+}
 
 STORIES = [
-    dict(kicker="CAIRO, EGYPT", accent=(179, 38, 30), tint=(248, 226, 216),
-         pic=pic_tanker, headline="Tanker blast kills 31",
-         caption="A fuel tanker overturns and explodes on Cairo's Ring Road; 27 vehicles burn. The driver is held."),
-    dict(kicker="KYIV, UKRAINE", accent=(38, 68, 110), tint=(220, 230, 242),
-         pic=pic_missile, headline="Missiles hit Kyiv mall",
-         caption="Russian missiles strike a shopping centre; 7 wounded as 113 drones are launched overnight."),
-    dict(kicker="WASHINGTON, USA", accent=(14, 107, 107), tint=(214, 236, 232),
-         pic=pic_tariff, headline="US tariffs on 14 economies",
-         caption="Washington proposes new tariffs on 14 partners, China up to 20%. A hearing is set for 25 January."),
-    dict(kicker="STRAIT OF HORMUZ", accent=(36, 84, 130), tint=(214, 230, 240),
-         pic=pic_ship, headline="Mine hits supertanker",
-         caption="A mine strikes a tanker carrying 2 million barrels; drones blamed on Iran kill 2 Italians in Kuwait."),
-    dict(kicker="GAZA", accent=(120, 100, 70), tint=(240, 232, 210),
-         pic=pic_gaza, headline="Strikes kill 9 in Gaza",
-         caption="Israeli strikes in Deir al-Balah kill 9, a third straight night despite a year-old ceasefire."),
-    dict(kicker="NEW YORK, USA", accent=(70, 78, 88), tint=(226, 232, 238),
-         pic=pic_parade, headline="Parade halted by storm",
-         caption="Macy's Thanksgiving Parade is postponed, a first in 100 years. The storm cuts power to 900,000."),
+    dict(city="CAIRO", accent=RED, pict="tanker",
+         head="Fuel tanker blast kills 31",
+         cap="Explosion on the Ring Road burns 27 vehicles; driver detained.",
+         stat="31 DEAD"),
+    dict(city="KYIV", accent=BLUE, pict="mall",
+         head="Missile hits mall, 7 hurt",
+         cap="Russia fires 113 drones overnight; shoppers flee the strike.",
+         stat="113 DRONES"),
+    dict(city="WASHINGTON", accent=TEAL, pict="tariff",
+         head="US plans tariffs on 14 economies",
+         cap="China faces up to 20%; hearing set for 25 January.",
+         stat="UP TO 20%"),
+    dict(city="STRAIT OF HORMUZ", accent=NAVY, pict="ship",
+         head="Mine hits supertanker",
+         cap="2m+ barrels aboard; drone blamed on Iran kills 2 Italian technicians in Kuwait.",
+         stat="2M+ BARRELS"),
+    dict(city="GAZA", accent=OCHRE, pict="rubble",
+         head="Strike kills 9 in Deir al-Balah",
+         cap="Third night of strikes despite a year-old ceasefire.",
+         stat="9 KILLED"),
+    dict(city="NEW YORK", accent=PLUM, pict="parade",
+         head="Macy's parade delayed by storm",
+         cap="First delay in 100 years; storm cuts power to 900,000.",
+         stat="900,000 OUT"),
 ]
 
 
-def draw_panel(draw, story, x, y, w, h):
-    draw.rectangle([x, y, x + w, y + h], fill=WHITE, outline=INK, width=2)
-    pw = 150  # pictogram strip
-    draw.rectangle([x + 2, y + 2, x + pw, y + h - 2], fill=story["tint"])
-    draw.line([x + pw, y + 2, x + pw, y + h - 2], fill=INK, width=2)
-    story["pic"](draw, x + 2, y + 2, pw - 2, h - 4)
-    tx = x + pw + 14
-    tw = w - pw - 28
-    ty = y + 14
-    draw.text((tx, ty), story["kicker"], font=SANS_B(19), fill=story["accent"])
-    ty += 30
-    fnt, lines = fit_lines(draw, story["headline"], SANS_B(27), tw, 2)
-    for line in lines:
-        draw.text((tx, ty), line, font=fnt, fill=INK)
-        ty += fnt.size + 4
-    ty += 4
-    fnt, lines = fit_lines(draw, story["caption"], SANS(19), tw, 4)
-    for line in lines:
-        draw.text((tx, ty), line, font=fnt, fill=(40, 40, 40))
-        ty += fnt.size + 5
+def draw_card(d, box, s):
+    x0, y0, x1, y1 = box
+    d.rounded_rectangle(box, radius=8, fill=CARD, outline=INK, width=2)
+    d.rounded_rectangle([x0, y0, x1, y0 + 36], radius=8, fill=s["accent"])
+    d.rectangle([x0, y0 + 22, x1, y0 + 36], fill=s["accent"])
+    d.text((x0 + 12, y0 + 7), s["city"], font=F_CITY, fill=(255, 255, 255))
+    py = y0 + 44
+    PICT[s["pict"]](d, x0 + 12, py, (x1 - x0) - 24, 158, s["accent"])
+    ty = py + 166
+    for ln in wrap(d, s["head"], F_HEAD, (x1 - x0) - 24):
+        d.text((x0 + 12, ty), ln, font=F_HEAD, fill=INK)
+        ty += 29
+    ty += 6
+    for ln in wrap(d, s["cap"], F_CAP, (x1 - x0) - 24):
+        d.text((x0 + 12, ty), ln, font=F_CAP, fill=GREY)
+        ty += 21
+    d.line([(x0 + 12, y1 - 44), (x1 - 12, y1 - 44)], fill=(200, 194, 182),
+           width=2)
+    d.text((x0 + 12, y1 - 36), s["stat"], font=F_STAT, fill=s["accent"])
 
 
 def build():
     img = Image.new("RGB", (W, H), PAPER)
-    draw = ImageDraw.Draw(img)
+    d = ImageDraw.Draw(img)
     # masthead
-    draw.rectangle([0, 0, W, 148], fill=NAVY)
-    draw.text((W // 2, 12), "THE WORLD TODAY", font=SERIF_B(58),
-              fill=WHITE, anchor="ma")
-    draw.text((W // 2, 82), "THURSDAY, 26 NOVEMBER 2026", font=SANS_B(32),
-              fill=(250, 196, 52), anchor="ma")
-    draw.text((W // 2, 120), "Six stories that defined the day",
-              font=SANS(19), fill=(200, 210, 220), anchor="ma")
-    draw.rectangle([0, 148, W, 154], fill=GOLD)
-    # grid: 2 columns x 3 rows
-    mx, gap = 18, 14
-    pw = (W - 2 * mx - gap) // 2
-    top = 168
-    bottom = H - 52
-    ph = (bottom - top - 2 * gap) // 3
-    for i, story in enumerate(STORIES):
-        row, col = divmod(i, 2)
-        draw_panel(draw, story, mx + col * (pw + gap), top + row * (ph + gap), pw, ph)
+    d.line([(32, 30), (992, 30)], fill=INK, width=4)
+    centred(d, W // 2, 44, "THE WORLD TODAY", F_MAST, INK)
+    d.line([(32, 122), (992, 122)], fill=INK, width=2)
+    centred(d, W // 2, 132, "WEDNESDAY, 26 NOVEMBER 2026", F_DATE, RED)
+    centred(d, W // 2, 158, "One day  •  Six stories  •  Four continents",
+            F_TAG, GREY)
+    d.line([(32, 182), (992, 182)], fill=INK, width=4)
+    # grid 3 x 2
+    margin, gut = 32, 16
+    pw = (W - 2 * margin - 2 * gut) // 3
+    ph = 384
+    top = 198
+    for i, s in enumerate(STORIES):
+        col, row = i % 3, i // 3
+        x0 = margin + col * (pw + gut)
+        y0 = top + row * (ph + gut)
+        draw_card(d, (x0, y0, x0 + pw, y0 + ph), s)
     # footer
-    draw.line([mx, H - 44, W - mx, H - 44], fill=INK, width=2)
-    draw.text((W // 2, H - 36),
-              "All six events were first reported on 26 November 2026  •  Cairo — Kyiv — Washington — Hormuz — Gaza — New York",
-              font=SANS(16), fill=GREY, anchor="ma")
-    return img
+    fy = top + 2 * ph + gut + 14
+    d.line([(32, fy), (992, fy)], fill=INK, width=2)
+    centred(d, W // 2, fy + 10,
+            "All figures as reported on 26 November 2026  •  26 NOV 2026",
+            F_FOOT, GREY)
+    out = os.path.join(HERE, "entry.png")
+    img.save(out, format="PNG", optimize=True)
+    print("wrote", out, os.path.getsize(out), "bytes")
 
 
 if __name__ == "__main__":
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
-    build().save(out, "PNG", optimize=True)
-    print("wrote", out, os.path.getsize(out), "bytes")
+    build()
