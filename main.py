@@ -5,7 +5,7 @@ Stdlib only, no network. Running twice produces byte-identical output.
 Usage: MAKEFUN_OUTPUT_DIR=<dir> python3 main.py
 
 Final entry.png sha256:
-4489adab785b16e9fe7ec0b2c291f4ccdb13ea0c139a6a85a6b6322f4a3c9c5f
+fd127b527276045ade485ed4e8f5a6849a067d57f5ad95dbcfe91ca6e3f9407d
 """
 
 import hashlib
