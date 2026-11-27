@@ -240,7 +240,7 @@ def build():
     d.line([(32, 30), (992, 30)], fill=INK, width=4)
     centred(d, W // 2, 44, "THE WORLD TODAY", F_MAST, INK)
     d.line([(32, 122), (992, 122)], fill=INK, width=2)
-    centred(d, W // 2, 132, "WEDNESDAY, 26 NOVEMBER 2026", F_DATE, RED)
+    centred(d, W // 2, 132, "THURSDAY, 26 NOVEMBER 2026", F_DATE, RED)
     centred(d, W // 2, 158, "One day  •  Six stories  •  Four continents",
             F_TAG, GREY)
     d.line([(32, 182), (992, 182)], fill=INK, width=4)
