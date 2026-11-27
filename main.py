@@ -1,44 +1,54 @@
 #!/usr/bin/env python3
-"""Entrypoint: copy the front-page image to the harness output directory.
+"""Entry point: validate entry.png and copy it to the output directory.
 
-The image (entry.png, drawn by generate.py) sums up the world news of
-Thursday 26 November 2026. Standard library only, no network, no
-timestamps: two runs write byte-identical output.
+Stdlib only, no network. Running twice produces byte-identical output.
+Usage: MAKEFUN_OUTPUT_DIR=<dir> python3 main.py
 
-Bundled image: entry.png, 117127 bytes, 1024x1024,
-sha256 0cd2f28023bae7f923810dd934511cc8a94443af4456bb359d8fbcdb1362b100.
+Final entry.png sha256:
+4489adab785b16e9fe7ec0b2c291f4ccdb13ea0c139a6a85a6b6322f4a3c9c5f
 """
+
+import hashlib
 import os
+import shutil
 import struct
 import sys
 
-MAX_BYTES = 1_048_576
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "entry.png")
+MAX_BYTES = 1024 * 1024
 MAX_SIDE = 1024
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-def read_image(path):
-    with open(path, "rb") as handle:
-        data = handle.read()
-    if len(data) > MAX_BYTES:
-        raise SystemExit(f"entry.png is {len(data)} bytes, over the 1 MiB limit")
-    if data[:8] != PNG_MAGIC:
-        raise SystemExit("entry.png is not a PNG file")
-    width, height = struct.unpack(">II", data[16:24])
-    if width > MAX_SIDE or height > MAX_SIDE:
-        raise SystemExit(f"image is {width}x{height}, over the 1024x1024 limit")
-    return data
+def fail(msg):
+    print("error:", msg, file=sys.stderr)
+    sys.exit(1)
 
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    data = read_image(os.path.join(here, "entry.png"))
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if not out_dir:
+        fail("MAKEFUN_OUTPUT_DIR is not set")
+    if not os.path.isfile(SRC):
+        fail("entry.png not found next to main.py")
+    data = open(SRC, "rb").read()
+    if len(data) > MAX_BYTES:
+        fail("entry.png is %d bytes, over the 1 MiB limit" % len(data))
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        fail("entry.png is not a PNG file")
+    if len(data) < 33 or data[12:16] != b"IHDR":
+        fail("entry.png has no IHDR chunk")
+    width, height = struct.unpack(">II", data[16:24])
+    if width > MAX_SIDE or height > MAX_SIDE:
+        fail("entry.png is %dx%d, over the 1024x1024 limit" % (width, height))
+    if width != 1024 or height != 1024:
+        fail("entry.png must be 1024x1024, got %dx%d" % (width, height))
     os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, "entry.png")
-    with open(out_path, "wb") as handle:
-        handle.write(data)
-    print(f"wrote {out_path} ({len(data)} bytes)")
+    dest = os.path.join(out_dir, "entry.png")
+    shutil.copyfile(SRC, dest)
+    digest = hashlib.sha256(data).hexdigest()
+    print("entry.png %dx%d %d bytes sha256=%s" % (width, height, len(data), digest))
+    print("copied to", dest)
 
 
 if __name__ == "__main__":
